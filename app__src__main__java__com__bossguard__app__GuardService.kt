@@ -78,7 +78,20 @@ class GuardService : AccessibilityService() {
             block(prefs)
             return
         }
-        if (isAdult(text)) block(prefs)
+        if (isAdult(text) || isExtra(text, prefs)) block(prefs)
+    }
+
+    // Strict words: halke/romantic shabd. Settings me ON/OFF kar sakte ho.
+    private val strictRegex = Regex("(?<![a-z])(kiss|kissing|kisses|sexy|bikini|lingerie|hot girl|hot girls|seductive|seduce)(?![a-z])")
+
+    private fun isExtra(text: String, prefs: android.content.SharedPreferences): Boolean {
+        if (prefs.getBoolean("strictwords", true) && strictRegex.containsMatchIn(text)) return true
+        val extra = prefs.getString("extra", "") ?: ""
+        for (w in extra.split(",", "\n")) {
+            val t = w.trim().lowercase()
+            if (t.length >= 2 && text.contains(t)) return true
+        }
+        return false
     }
 
     private fun isAdult(text: String): Boolean {

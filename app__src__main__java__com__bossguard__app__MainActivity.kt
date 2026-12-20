@@ -21,6 +21,8 @@ class MainActivity : Activity() {
 
     private lateinit var status: TextView
     private lateinit var pin: EditText
+    private lateinit var extra: EditText
+    private lateinit var swBtn: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -72,6 +74,25 @@ class MainActivity : Activity() {
         col.addView(button("Strict mode ON (ye PIN set hoga)") { strictOn() })
         col.addView(button("Strict mode OFF (PIN daalo)") { strictOff() })
 
+        col.addView(label("Extra words: jin shabdon par bhi block chahiye, comma se alag karke likho."))
+        extra = EditText(this).apply {
+            hint = "jaise: kiss, bikini, item song"
+            setHintTextColor(Color.GRAY)
+            setTextColor(Color.WHITE)
+            setText(prefs().getString("extra", ""))
+        }
+        col.addView(extra)
+        col.addView(button("Words save karo") {
+            prefs().edit().putString("extra", extra.text.toString()).apply()
+            toast("Save ho gaya")
+        })
+        swBtn = button("") {
+            val p = prefs()
+            p.edit().putBoolean("strictwords", !p.getBoolean("strictwords", true)).apply()
+            refresh()
+        }
+        col.addView(swBtn)
+
         setContentView(ScrollView(this).apply { addView(col) })
     }
 
@@ -92,6 +113,8 @@ class MainActivity : Activity() {
         status.text = "Blocker: " + (if (serviceOn()) "ON ✅" else "OFF ❌ (Step 1 karo)") +
                 "\nStrict mode: " + (if (p.getBoolean("strict", false)) "ON" else "OFF") +
                 "\nBlock kiye gaye attempts: " + p.getInt("attempts", 0)
+        swBtn.text = "Strict words (kiss, sexy, bikini...): " +
+                (if (p.getBoolean("strictwords", true)) "ON" else "OFF") + "  (badalne ke liye dabao)"
     }
 
     private fun strictOn() {
