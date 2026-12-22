@@ -3,10 +3,13 @@ package com.bossguard.app
 import android.accessibilityservice.AccessibilityService
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
+import android.widget.ImageView
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.speech.tts.TextToSpeech
+import android.graphics.Typeface
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -55,16 +58,34 @@ class GuardService : AccessibilityService() {
         }
     }
 
+    private var lastPkg: String? = null
+    private var pending = false
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val e = event ?: return
         val pkg = e.packageName?.toString() ?: return
-        if (pkg == packageName || pkg == "com.android.systemui") return
+        if (pkg == packageName || pkg == "com.android.systemui" || pkg.contains("launcher") ||
+            pkg.contains("inputmethod") || pkg.contains("honeyboard")) return
+        lastPkg = pkg
 
         val now = SystemClock.elapsedRealtime()
-        if (now - lastScan < 600) return
-        lastScan = now
+        if (now - lastScan < 250) {
+            // Event chhoot na jaye: thodi der baad ek baar aur scan karo
+            if (!pending) {
+                pending = true
+                handler.postDelayed({ pending = false; scan() }, 300)
+            }
+            return
+        }
+        scan()
+    }
 
+    private fun scan() {
+        lastScan = SystemClock.elapsedRealtime()
         val root = rootInActiveWindow ?: return
+        val pkg = root.packageName?.toString() ?: lastPkg ?: return
+        if (pkg == packageName || pkg == "com.android.systemui") return
+
         val sb = StringBuilder()
         collect(root, sb, intArrayOf(0))
         val text = sb.toString().lowercase()
@@ -74,7 +95,7 @@ class GuardService : AccessibilityService() {
         val strict = prefs.getBoolean("strict", false)
         val isSettingsLike = pkg.contains("settings") || pkg.contains("packageinstaller") ||
                 pkg.contains("permissioncontroller")
-        if (strict && isSettingsLike && text.contains("boss guard")) {
+        if (strict && isSettingsLike && text.contains(getString(R.string.app_name).lowercase())) {
             block(prefs)
             return
         }
@@ -82,10 +103,10 @@ class GuardService : AccessibilityService() {
     }
 
     // Strict words: halke/romantic shabd. Settings me ON/OFF kar sakte ho.
-    private val strictRegex = Regex("(?<![a-z])(kiss|kissing|kisses|sexy|bikini|lingerie|hot girl|hot girls|seductive|seduce)(?![a-z])")
+    private val strictRegex = Regex("(?<![a-z])(sexy|bikini|lingerie|hot girl|hot girls|seductive)(?![a-z])")
 
     private fun isExtra(text: String, prefs: android.content.SharedPreferences): Boolean {
-        if (prefs.getBoolean("strictwords", true) && strictRegex.containsMatchIn(text)) return true
+        if (prefs.getBoolean("strictwords", false) && strictRegex.containsMatchIn(text)) return true
         val extra = prefs.getString("extra", "") ?: ""
         for (w in extra.split(",", "\n")) {
             val t = w.trim().lowercase()
@@ -100,7 +121,7 @@ class GuardService : AccessibilityService() {
     }
 
     private fun collect(node: AccessibilityNodeInfo?, sb: StringBuilder, count: IntArray) {
-        if (node == null || count[0] > 400) return
+        if (node == null || count[0] > 300) return
         count[0]++
         node.text?.let { sb.append(it).append(' ') }
         node.contentDescription?.let { sb.append(it).append(' ') }
@@ -111,41 +132,93 @@ class GuardService : AccessibilityService() {
         val now = SystemClock.elapsedRealtime()
         if (now - lastBlock < 2500) return
         lastBlock = now
-        prefs.edit().putInt("attempts", prefs.getInt("attempts", 0) + 1).apply()
+        val stamp = System.currentTimeMillis()
+        val oldLog = prefs.getString("log", "") ?: ""
+        val lines = (listOf("$stamp|${lastPkg ?: ""}") + oldLog.split("\n").filter { it.isNotBlank() }).take(30)
+        prefs.edit()
+            .putInt("attempts", prefs.getInt("attempts", 0) + 1)
+            .putLong("last", stamp)
+            .putString("log", lines.joinToString("\n"))
+            .apply()
         performGlobalAction(GLOBAL_ACTION_HOME)
         val line = dialogues.random()
-        showOverlay(line)
+        showOverlay(line, prefs.getInt("attempts", 0))
         if (ttsReady) tts?.speak(line, TextToSpeech.QUEUE_FLUSH, null, "guard")
     }
 
-    private fun showOverlay(line: String) {
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    private fun showOverlay(line: String, attempts: Int) {
         removeOverlay()
         val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        val match = FrameLayout.LayoutParams.MATCH_PARENT
+        val accent = Color.parseColor("#7CFFCB")
 
-        val box = LinearLayout(this).apply {
+        val frame = FrameLayout(this)
+        frame.background = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(Color.parseColor("#05070A"), Color.parseColor("#0B1A17"))
+        )
+        val bgId = resources.getIdentifier("block_bg", "drawable", packageName)
+        if (bgId != 0) {
+            frame.addView(ImageView(this).apply {
+                setImageResource(bgId)
+                scaleType = ImageView.ScaleType.CENTER_CROP
+            }, FrameLayout.LayoutParams(match, match))
+            frame.addView(View(this).apply {
+                setBackgroundColor(Color.parseColor("#9905070A"))
+            }, FrameLayout.LayoutParams(match, match))
+        }
+
+        val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(60, 60, 60, 60)
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(24), dp(32), dp(24), dp(24))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.parseColor("#55FFFFFF"), Color.parseColor("#1AFFFFFF"))
+            ).apply {
+                cornerRadius = dp(28).toFloat()
+                setStroke(dp(1), Color.parseColor("#66FFFFFF"))
+            }
         }
-        val msg = TextView(this).apply {
-            text = line
-            textSize = 26f
-            setTextColor(Color.WHITE)
+        card.addView(ImageView(this).apply {
+            setImageResource(R.drawable.app_icon)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+        }, LinearLayout.LayoutParams(dp(96), dp(96)))
+        card.addView(TextView(this).apply {
+            text = "AURA FANG"; textSize = 13f; setTextColor(accent)
+            letterSpacing = 0.2f; gravity = Gravity.CENTER
+            setTypeface(typeface, Typeface.BOLD)
+            setPadding(0, dp(4), 0, 0)
+        })
+        card.addView(TextView(this).apply {
+            text = line; textSize = 22f; setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER; setLineSpacing(0f, 1.2f)
+            setPadding(0, dp(18), 0, 0)
+        })
+        card.addView(TextView(this).apply {
+            text = "Ab tak $attempts baar roka gaya"
+            textSize = 12f; setTextColor(Color.parseColor("#7D8590"))
             gravity = Gravity.CENTER
-        }
-        val btn = Button(this).apply {
-            text = "ठीक है बॉस, वापस जाता हूँ"
+            setPadding(0, dp(18), 0, dp(18))
+        })
+        card.addView(Button(this).apply {
+            text = "Theek hai boss, wapas jata hoon"
+            isAllCaps = false; textSize = 15f
+            stateListAnimator = null
+            setTextColor(Color.parseColor("#05070A"))
+            background = GradientDrawable().apply {
+                setColor(accent); cornerRadius = dp(12).toFloat()
+            }
+            minHeight = dp(48); minimumHeight = dp(48)
             setOnClickListener { removeOverlay() }
-        }
-        box.addView(msg)
-        box.addView(btn)
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
-        val frame = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#F2101018"))
-            addView(box, FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT))
-        }
+        val cardLp = FrameLayout.LayoutParams(match, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER)
+        cardLp.setMargins(dp(20), 0, dp(20), 0)
+        frame.addView(card, cardLp)
+
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -154,10 +227,12 @@ class GuardService : AccessibilityService() {
             PixelFormat.TRANSLUCENT
         )
         try {
+            frame.alpha = 0f
             wm.addView(frame, lp)
+            frame.animate().alpha(1f).setDuration(180).start()
             overlay = frame
-            handler.postDelayed({ removeOverlay() }, 7000)
-        } catch (e: Exception) { overlay = null }
+            handler.postDelayed({ removeOverlay() }, 8000)
+        } catch (ex: Exception) { overlay = null }
     }
 
     private fun removeOverlay() {

@@ -6,6 +6,6 @@ import android.content.Intent
 
 class AdminReceiver : DeviceAdminReceiver() {
     override fun onDisableRequested(context: Context, intent: Intent): CharSequence {
-        return "Boss, Guard band karoge to aapki taakat phir waste ho sakti hai. Pakka band karna hai?"
+        return "Boss, Aura Fang band karoge to aapki taakat phir waste ho sakti hai. Pakka band karna hai?"
     }
 }
