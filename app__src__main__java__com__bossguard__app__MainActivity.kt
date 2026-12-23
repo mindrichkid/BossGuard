@@ -283,7 +283,43 @@ class MainActivity : Activity() {
         grid.addView(r2, lp(12))
         grid.addView(tv("Dhyan: ye screen par likha text (caption, search, naam) padhta hai. Video ke andar ki tasveer nahi dekh sakta.", 12f, cMuted), lp(12))
         p.addView(grid, lp(8))
+
+        p.addView(label("PRIVACY AUR FEEDBACK"), lp(22))
+        p.addView(helpCard(), lp(8))
         return p
+    }
+
+    private fun helpCard(): LinearLayout {
+        val c = glassCard()
+        c.addView(tv("Aapka data safe hai: app kuch bhi bahar nahi bhejta.", 13.5f, cMuted))
+        c.addView(tv(Config.FEEDBACK_EMAIL, 14.5f, cGreen, true).apply { setPadding(0, dp(8), 0, 0) }, lp())
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        row.addView(btn("Privacy Policy", false) { showPrivacy() },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(6) })
+        row.addView(btn("Feedback", true) { sendFeedback() },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(6) })
+        c.addView(row, lp(12))
+        return c
+    }
+
+    private fun showPrivacy() {
+        val b = android.app.AlertDialog.Builder(this)
+        b.setTitle("Privacy Policy")
+        b.setMessage(Config.PRIVACY_TEXT)
+        b.setPositiveButton("Theek hai", null)
+        b.show()
+    }
+
+    private fun sendFeedback() {
+        try {
+            val i = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:" + Config.FEEDBACK_EMAIL))
+            i.putExtra(Intent.EXTRA_SUBJECT, "Aura Fang feedback")
+            startActivity(i)
+        } catch (e: Exception) {
+            val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("email", Config.FEEDBACK_EMAIL))
+            toast("Email app nahi mila. Email copy ho gaya: " + Config.FEEDBACK_EMAIL)
+        }
     }
 
     private fun permRow(name: String, onClick: () -> Unit): LinearLayout {
@@ -432,23 +468,9 @@ class MainActivity : Activity() {
         p.addView(c4, lp(12))
 
         val c5 = card("5  Privacy aur Feedback",
-            "App kuch bhi bahar nahi bhejta. Sawal, galti ya suggestion ho to email karo.")
-        c5.addView(btn("Privacy Policy padho", false) {
-            val b = android.app.AlertDialog.Builder(this)
-            b.setTitle("Privacy Policy")
-            b.setMessage(Config.PRIVACY_TEXT)
-            b.setPositiveButton("Theek hai", null)
-            b.show()
-        }, lp(12))
-        c5.addView(btn("Feedback / Support email", true) {
-            try {
-                val i = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:" + Config.FEEDBACK_EMAIL))
-                i.putExtra(Intent.EXTRA_SUBJECT, "Aura Fang feedback")
-                startActivity(i)
-            } catch (e: Exception) {
-                toast("Email app nahi mila. Mail karo: " + Config.FEEDBACK_EMAIL)
-            }
-        }, lp(8))
+            "App kuch bhi bahar nahi bhejta. Sawal, galti ya suggestion ho to is email par likho:\n" + Config.FEEDBACK_EMAIL)
+        c5.addView(btn("Privacy Policy padho", false) { showPrivacy() }, lp(12))
+        c5.addView(btn("Feedback bhejo (email)", true) { sendFeedback() }, lp(8))
         p.addView(c5, lp(12))
         return p
     }
