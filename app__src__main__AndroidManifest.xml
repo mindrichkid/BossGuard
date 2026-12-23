@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Key chalu karne par yahan INTERNET permission wapas lagao:
+         <uses-permission android:name="android.permission.INTERNET" /> -->
+
     <application
         android:allowBackup="false"
         android:icon="@drawable/app_icon"

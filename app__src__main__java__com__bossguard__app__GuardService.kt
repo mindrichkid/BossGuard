@@ -43,6 +43,7 @@ class GuardService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        License.startTrialIfNeeded(this)
         try {
             dialogues = resources.openRawResource(R.raw.dialogues).bufferedReader().readLines()
                 .map { it.trim() }.filter { it.isNotEmpty() }
@@ -63,6 +64,7 @@ class GuardService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val e = event ?: return
+        if (!License.active(this)) { showExpiredOnce(); return }
         val pkg = e.packageName?.toString() ?: return
         if (pkg == packageName || pkg == "com.android.systemui" || pkg.contains("launcher") ||
             pkg.contains("inputmethod") || pkg.contains("honeyboard")) return
@@ -78,6 +80,13 @@ class GuardService : AccessibilityService() {
             return
         }
         scan()
+    }
+
+    private fun showExpiredOnce() {
+        val pr = getSharedPreferences("guard", MODE_PRIVATE)
+        if (pr.getBoolean("expired_shown", false)) return
+        pr.edit().putBoolean("expired_shown", true).apply()
+        showOverlay("Trial khatam ho gaya. Blocker chalu rakhne ke liye Aura Fang app kholo aur license key daalo.", -1)
     }
 
     private fun scan() {
@@ -198,7 +207,7 @@ class GuardService : AccessibilityService() {
             setPadding(0, dp(18), 0, 0)
         })
         card.addView(TextView(this).apply {
-            text = "Ab tak $attempts baar roka gaya"
+            text = if (attempts >= 0) "Ab tak $attempts baar roka gaya" else ""
             textSize = 12f; setTextColor(Color.parseColor("#7D8590"))
             gravity = Gravity.CENTER
             setPadding(0, dp(18), 0, dp(18))

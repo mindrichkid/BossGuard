@@ -11,6 +11,8 @@ import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.view.View
+import kotlin.math.cos
+import kotlin.math.sin
 
 /** Dark green background with soft glowing orbs. */
 class GlowBackground(ctx: Context) : View(ctx) {
@@ -111,5 +113,64 @@ class ShieldView(ctx: Context) : View(ctx) {
         txt.textSize = r * 0.10f
         c.drawText("PROTECTION", cx, cy - r * 0.02f, txt)
         c.drawText(if (on) "ACTIVE" else "OFF", cx, cy + r * 0.11f, txt)
+    }
+}
+
+/** Simple line icons for the bottom bar (no emoji). */
+class NavIcon(ctx: Context, private val kind: Int) : View(ctx) {
+
+    var color: Int = Color.WHITE
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val s = minOf(w, h)
+        val ox = (w - s) / 2f
+        val oy = (h - s) / 2f
+        p.color = color
+        p.strokeWidth = s * 0.085f
+        fun x(v: Float) = ox + v * s
+        fun y(v: Float) = oy + v * s
+        val path = Path()
+        when (kind) {
+            0 -> {
+                path.moveTo(x(0.12f), y(0.48f)); path.lineTo(x(0.5f), y(0.14f)); path.lineTo(x(0.88f), y(0.48f))
+                path.moveTo(x(0.24f), y(0.42f)); path.lineTo(x(0.24f), y(0.86f))
+                path.lineTo(x(0.76f), y(0.86f)); path.lineTo(x(0.76f), y(0.42f))
+                c.drawPath(path, p)
+            }
+            1 -> {
+                path.moveTo(x(0.08f), y(0.55f)); path.lineTo(x(0.30f), y(0.55f)); path.lineTo(x(0.42f), y(0.22f))
+                path.lineTo(x(0.58f), y(0.80f)); path.lineTo(x(0.70f), y(0.45f)); path.lineTo(x(0.92f), y(0.45f))
+                c.drawPath(path, p)
+            }
+            2 -> {
+                path.moveTo(x(0.5f), y(0.10f)); path.lineTo(x(0.84f), y(0.22f)); path.lineTo(x(0.84f), y(0.50f))
+                path.quadTo(x(0.84f), y(0.78f), x(0.5f), y(0.92f))
+                path.quadTo(x(0.16f), y(0.78f), x(0.16f), y(0.50f)); path.lineTo(x(0.16f), y(0.22f))
+                path.close()
+                c.drawPath(path, p)
+            }
+            else -> {
+                c.drawCircle(x(0.5f), y(0.5f), s * 0.24f, p)
+                for (i in 0 until 8) {
+                    val a = (i * Math.PI / 4).toFloat()
+                    c.drawLine(
+                        x(0.5f) + cos(a) * s * 0.24f, y(0.5f) + sin(a) * s * 0.24f,
+                        x(0.5f) + cos(a) * s * 0.40f, y(0.5f) + sin(a) * s * 0.40f, p
+                    )
+                }
+            }
+        }
     }
 }

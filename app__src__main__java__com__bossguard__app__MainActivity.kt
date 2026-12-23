@@ -24,6 +24,9 @@ import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -39,6 +42,9 @@ class MainActivity : Activity() {
     private lateinit var pages: List<LinearLayout>
     private val navCells = ArrayList<LinearLayout>()
     private val navLabels = ArrayList<TextView>()
+    private val navIcons = ArrayList<NavIcon>()
+    private lateinit var tvLic: TextView
+    private lateinit var licCard: LinearLayout
 
     private lateinit var shield: ShieldView
     private lateinit var pill: TextView
@@ -149,7 +155,7 @@ class MainActivity : Activity() {
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         setContentView(frame)
 
-        pages = listOf(buildHome(), buildActivity(), buildRules(), buildSettings())
+        pages = listOf(buildHome(), buildActivity(), buildRules(), buildSettings(), buildGate())
         for (p in pages) holder.addView(p, lp())
         select(0)
     }
@@ -160,27 +166,31 @@ class MainActivity : Activity() {
             background = glass(28)
             setPadding(dp(6), dp(6), dp(6), dp(6))
         }
-        val items = listOf("🏠" to "Home", "📈" to "Activity", "🛡️" to "Rules", "⚙️" to "Settings")
-        items.forEachIndexed { i, item ->
+        val names = listOf("Home", "Activity", "Rules", "Settings")
+        names.forEachIndexed { i, name ->
             val cell = vertical().apply {
                 gravity = Gravity.CENTER
-                setPadding(0, dp(8), 0, dp(8))
+                setPadding(0, dp(9), 0, dp(8))
                 setOnClickListener { select(i) }
             }
-            cell.addView(tv(item.first, 20f, cText).apply { gravity = Gravity.CENTER })
-            val l = tv(item.second, 11f, cMuted).apply { gravity = Gravity.CENTER }
+            val ic = NavIcon(this, i)
+            cell.addView(ic, LinearLayout.LayoutParams(dp(24), dp(24)).apply { gravity = Gravity.CENTER_HORIZONTAL })
+            val l = tv(name, 11f, cMuted).apply { gravity = Gravity.CENTER; setPadding(0, dp(3), 0, 0) }
             cell.addView(l)
             bar.addView(cell, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             navCells.add(cell)
             navLabels.add(l)
+            navIcons.add(ic)
         }
         return bar
     }
 
     private fun select(i: Int) {
-        pages.forEachIndexed { j, p -> p.visibility = if (j == i) View.VISIBLE else View.GONE }
+        val shown = if (License.active(this)) i else 4
+        pages.forEachIndexed { j, p -> p.visibility = if (j == shown) View.VISIBLE else View.GONE }
         navCells.forEachIndexed { j, c -> c.background = if (j == i) tint(cGreen, 22) else null }
         navLabels.forEachIndexed { j, l -> l.setTextColor(if (j == i) cGreen else cMuted) }
+        navIcons.forEachIndexed { j, ic -> ic.color = if (j == i) cGreen else cMuted }
         scroll.scrollTo(0, 0)
         refresh()
     }
@@ -206,6 +216,8 @@ class MainActivity : Activity() {
         ).apply { topMargin = dp(8) })
         head.addView(col)
         p.addView(head, lp())
+        tvLic = tv("", 13f, cMuted)
+        p.addView(tvLic, lp(12))
 
         shield = ShieldView(this)
         p.addView(shield, LinearLayout.LayoutParams(dp(260), dp(260)).apply {
@@ -383,6 +395,8 @@ class MainActivity : Activity() {
         val p = vertical()
         p.addView(tv("Settings", 26f, cText, true))
         p.addView(tv("Setup ke steps", 13.5f, cMuted), lp(2))
+        licCard = licenseCard()
+        p.addView(licCard, lp(14))
 
         val c1 = card("1  Accessibility ON karo",
             "Yahi asli blocker hai. Samsung/Android 13+ par pehle App info kholo, upar ⋮ dabao aur \"Allow restricted settings\" chuno.")
@@ -416,6 +430,26 @@ class MainActivity : Activity() {
         c4.addView(btn("Strict mode ON (ye PIN set hoga)", true) { strictOn() }, lp(10))
         c4.addView(btn("Strict mode OFF (PIN daalo)", false) { strictOff() }, lp(8))
         p.addView(c4, lp(12))
+
+        val c5 = card("5  Privacy aur Feedback",
+            "App kuch bhi bahar nahi bhejta. Sawal, galti ya suggestion ho to email karo.")
+        c5.addView(btn("Privacy Policy padho", false) {
+            val b = android.app.AlertDialog.Builder(this)
+            b.setTitle("Privacy Policy")
+            b.setMessage(Config.PRIVACY_TEXT)
+            b.setPositiveButton("Theek hai", null)
+            b.show()
+        }, lp(12))
+        c5.addView(btn("Feedback / Support email", true) {
+            try {
+                val i = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:" + Config.FEEDBACK_EMAIL))
+                i.putExtra(Intent.EXTRA_SUBJECT, "Aura Fang feedback")
+                startActivity(i)
+            } catch (e: Exception) {
+                toast("Email app nahi mila. Mail karo: " + Config.FEEDBACK_EMAIL)
+            }
+        }, lp(8))
+        p.addView(c5, lp(12))
         return p
     }
 
@@ -486,7 +520,83 @@ class MainActivity : Activity() {
         }
         tvStrict.text = "Strict mode: " + (if (p.getBoolean("strict", false)) "ON" else "OFF")
         swBtn.text = "Halke shabd: " + (if (p.getBoolean("strictwords", false)) "ON" else "OFF") + "  (badalne ke liye dabao)"
+        val licensed = License.isLicensed(this)
+        licCard.visibility = if (licensed || !Config.LICENSE_REQUIRED) View.GONE else View.VISIBLE
+        tvLic.visibility = if (Config.LICENSE_REQUIRED) View.VISIBLE else View.GONE
+        val left = License.trialLeftMs(this)
+        tvLic.text = when {
+            licensed -> "License: Active ✓"
+            !License.trialStarted(this) -> "5 minute ka free trial (Accessibility ON karte hi shuru hoga)"
+            left > 0L -> "Trial: " + (left / 60000) + ":" + String.format("%02d", (left / 1000) % 60) + " baaki"
+            else -> "Trial khatam"
+        }
+        tvLic.setTextColor(if (licensed || left > 0L) cGreen else cBad)
         rebuildLog()
+    }
+
+    // ---------- License ----------
+    private fun licenseCard(): LinearLayout {
+        val c = card("License key", "Key paane ke baad yahan daalo. Sirf is ek baar internet chahiye, uske baad app bina internet ke chalta hai.")
+        val status = tv("", 13.5f, cMuted)
+        c.addView(status, lp(8))
+        val keyIn = input("AF-XXXXX-XXXXX").apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+        }
+        c.addView(keyIn, lp(10))
+        val go = btn("Activate karo", true) { }
+        go.setOnClickListener { activate(keyIn.text.toString(), status, go) }
+        c.addView(go, lp(10))
+        c.addView(btn("Key kaise milegi", false) { openBuy() }, lp(8))
+        return c
+    }
+
+    private fun buildGate(): LinearLayout {
+        val p = vertical()
+        p.addView(tv("Trial khatam", 26f, cText, true), lp(24))
+        p.addView(tv("5 minute ka trial poora ho gaya. Blocker chalu rakhne ke liye license key chahiye.", 14f, cMuted), lp(6))
+        p.addView(licenseCard(), lp(18))
+        return p
+    }
+
+    private fun openBuy() {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Config.BUY_LINK)))
+        } catch (e: Exception) {
+            toast("Link nahi khul paya")
+        }
+    }
+
+    private fun activate(key: String, status: TextView, button: Button) {
+        val k = key.trim().uppercase()
+        if (k.length < 8) { status.text = "Key poori likho"; return }
+        if (!Config.ACTIVATION_URL.startsWith("https://")) { status.text = "Server abhi set nahi hua"; return }
+        button.isEnabled = false
+        status.text = "Check ho raha hai..."
+        Thread {
+            val result = try {
+                val dev = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID) ?: "unknown"
+                val url = URL(Config.ACTIVATION_URL + "?key=" + URLEncoder.encode(k, "UTF-8") +
+                        "&device=" + URLEncoder.encode(dev, "UTF-8"))
+                val conn = url.openConnection() as HttpURLConnection
+                conn.connectTimeout = 12000
+                conn.readTimeout = 12000
+                conn.inputStream.bufferedReader().use { it.readText() }.trim()
+            } catch (e: Exception) { "ERROR" }
+            runOnUiThread {
+                button.isEnabled = true
+                when (result) {
+                    "OK" -> {
+                        License.setLicensed(this, k)
+                        status.text = ""
+                        toast("License active ho gaya")
+                        select(0)
+                    }
+                    "USED" -> status.text = "Ye key doosre phone par lag chuki hai"
+                    "INVALID" -> status.text = "Key galat hai"
+                    else -> status.text = "Internet check karo aur dobara try karo"
+                }
+            }
+        }.start()
     }
 
     private fun strictOn() {
